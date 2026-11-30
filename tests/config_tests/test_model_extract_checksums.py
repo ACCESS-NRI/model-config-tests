@@ -21,8 +21,8 @@ MODEL_NAMES = model_index.keys()
         ("access", "esm1p5-prein", "output000", "checksums"),
         ("access-esm1.6", "esm1p6-amip", "amip-output000", "amip-checksums"),
         ("access-esm1.6", "esm1p6-piCtrl", "output000", "checksums"),
-        ("access-om2", None, "output000", "checksums"),
-        ("access-om3", None, "output000", "checksums"),
+        ("access-om2", "om2-1deg", "output000", "checksums"),
+        ("access-om3", "om3-100km", "output000", "checksums"),
     ],
 )
 def test_extract_checksums(
@@ -34,7 +34,7 @@ def test_extract_checksums(
     mock_experiment = Mock()
     mock_experiment.output000 = resources_dir / output
     mock_experiment.restart000 = resources_dir / "restart000"
-    mock_experiment.control_path = Path("test/tmp")
+    mock_experiment.control_path = tmp_path / config_name
     if config_name:
         isolated_config(config_name)
         config_path = tmp_path / config_name / "config.yaml"
