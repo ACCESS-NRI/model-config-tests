@@ -68,7 +68,8 @@ def parse_ci_config(test_type, reference, filepath):
         "python-version": python_version,
         "markers": markers,
         "payu-version": payu_version,
-        "walltime": walltime if walltime is not None else "",  # Return empty string if walltime is None
+        # Return empty string if walltime is None
+        "walltime": walltime if walltime is not None else "",
     }
 
 
