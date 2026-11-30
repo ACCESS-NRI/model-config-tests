@@ -7,8 +7,12 @@ import subprocess as sp
 from pathlib import Path
 from typing import Optional
 
+import xarray as xr
 import yaml
+from access.profiling import PayuJSONProfilingParser, ProfilingLog
+from access.profiling.metrics import tmax
 
+from model_config_tests.models import application as model_application
 from model_config_tests.models import index as model_index
 from model_config_tests.util import (
     get_latest_run_info,
@@ -17,6 +21,7 @@ from model_config_tests.util import (
 )
 
 DEFAULT_WALLTIME = "00:30:00"  # Default walltime for test runs (30 minutes)
+PAYU_PROFILING_ITEMS = ("setup", "model_run", "archive", "total")
 
 
 class ExpTestHelper:
@@ -70,12 +75,37 @@ class ExpTestHelper:
         self.run_number = None
         self.n_runs = None
 
+        self.profiling_data = {}
+
     def set_model(self):
         """Set model based on payu config. Currently only setting top-level
         model"""
         self.model_name = self.config.get("model")
         ModelType = model_index[self.model_name]
         self.model = ModelType(self)
+        self.application = model_application[self.model_name]
+
+    def parse_run(self, output_dir: Path, run_number: int) -> dict[str, xr.Dataset]:
+        """Parses the logs of the model run and add profiling of payu itself.
+        Return:
+        ----------
+        dict[str, xr.Dataset]
+            A dictionary of profiling logs, keyed by log name.
+            For example, {'UM': xr.Dataset, 'payu': xr.Dataset}
+        """
+        # Build the application configuration of this model from the control dir
+        application_config = self.application.from_control(Path(self.control_path))
+        logs = application_config.component_logs(output_dir)
+
+        # Add Payu's own profiling log
+        job_files = sorted(
+            (output_dir.parent / "payu_jobs" / str(run_number) / "run").glob("*.json")
+        )
+        logs["payu"] = ProfilingLog(
+            job_files[-1], PayuJSONProfilingParser()
+        )  # The latest attempt
+
+        return {name: log.parse() for name, log in logs.items()}
 
     def extract_checksums(
         self,
@@ -286,6 +316,29 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             # Change back to original working directory
             os.chdir(owd)
 
+    def save_profiling_data(self, run_number: int) -> None:
+        """Parse the payu profiling logs of a successful run and store them in
+        `self.profiling_data`.
+        """
+        output_dir = self.archive_path / f"output{run_number:03d}"
+        try:
+            payu_logs = self.parse_run(output_dir, run_number)["payu"]
+        except Exception as e:
+            print(f"Unable to read profiling logs in {output_dir}: {e}")
+            return
+
+        payu_profiling_log = {}
+        for item in PAYU_PROFILING_ITEMS:
+            region = f"payu_{item}_duration_seconds"
+            try:
+                payu_profiling_log[region] = payu_logs[tmax].sel(region=region).data
+            except Exception as e:
+                print(
+                    f"Unable to parse profiling region '{region}' in {output_dir}: {e}"
+                )
+
+        self.profiling_data[output_dir.name] = payu_profiling_log
+
     def wait_for_payu_run(self) -> list[str]:
         """Wait for the submitted payu run job(s) to finish, querying
         `payu status --json` for job status rather than parsing stdout/log
@@ -309,6 +362,9 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             print(
                 f"Job {run_info.get('job_id')} for run {current_run_number} finished successfully."
             )
+
+            # Payu exited successfully, so save the profiling data of this run
+            self.save_profiling_data(current_run_number)
 
         return
 
