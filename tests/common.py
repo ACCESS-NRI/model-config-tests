@@ -22,7 +22,7 @@ CLONE_CONFIGS = {
     "om3-100km": {
         "repo_url": "https://github.com/ACCESS-NRI/access-om3-configs.git",
         "branch": "dev-MC_100km_jra_ryf",
-        "commit": "9071557",
+        "commit": "e127dbe",
     },
     # ACCESS-OM3, branch: dev-MCW_100km_jra_ryf
     "om3-100km-wav": {
