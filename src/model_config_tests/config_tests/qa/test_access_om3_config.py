@@ -36,9 +36,9 @@ class TestAccessOM3:
         produce whitespace-only diffs"""
         path = control_path / filename
         if not path.exists():
-            pytest.skip(f"No {filename}")
+            pytest.skip(f"No {path}")
 
-        # Re-dump with the same ruamel.yaml settings as `!update-configs`, see
+        # Use the same ruamel.yaml settings as `!update-configs`, see
         # https://github.com/ACCESS-NRI/build-cd/blob/v9/scripts/model_config_manifest/prerelease_update.py
         yaml = YAML()
         yaml.preserve_quotes = True
@@ -48,6 +48,7 @@ class TestAccessOM3:
         )
         yaml.width = 1000
 
+        # Dump the yaml into text buffer
         text = path.read_text()
         buf = io.StringIO()
         yaml.dump(yaml.load(text), buf)
@@ -59,8 +60,9 @@ class TestAccessOM3:
             difflib.unified_diff(
                 text.splitlines(keepends=True),
                 formatted.splitlines(keepends=True),
-                fromfile=f"{filename} (current)",
-                tofile=f"{filename} (formatted)",
+                fromfile=f"{path} (current)",
+                tofile=f"{path} (formatted)",
             )
         )
-        assert not diff, f"{filename} whitespace doesn't match:\n{diff}"
+        # Check diff is empty, otherwise print the message
+        assert not diff, f"{path} whitespace doesn't match:\n{diff}"
