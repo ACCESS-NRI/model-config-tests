@@ -21,7 +21,6 @@ from model_config_tests.util import (
 )
 
 DEFAULT_WALLTIME = "00:30:00"  # Default walltime for test runs (30 minutes)
-PAYU_PROFILING_ITEMS = ("setup", "model_run", "archive", "total")
 
 
 class ExpTestHelper:
@@ -92,15 +91,34 @@ class ExpTestHelper:
         dict[str, xr.Dataset]
             A dictionary of profiling logs, keyed by log name.
             For example, {'UM': xr.Dataset, 'payu': xr.Dataset}
+
+            example of logs["payu"]:
+            <xarray.Dataset> Size: 532B
+            Dimensions:       (region: 4)
+            Coordinates:
+            * region        (region) <U31 'payu_setup_duration_seconds' ... 'payu_total_duration_seconds'
+            Data variables:
+                maximum time  (region) float64 [s] 12.3 6666.0 45.6 6730.2
         """
+        if not output_dir.exists():
+            print(
+                f"Output directory {output_dir} does not exist. Cannot parse payu profiling logs."
+            )
+            return {}
+
         # Build the application configuration of this model from the control dir
         application_config = self.application.from_control(Path(self.control_path))
         logs = application_config.component_logs(output_dir)
 
         # Add Payu's own profiling log
-        job_files = sorted(
-            (output_dir.parent / "payu_jobs" / str(run_number) / "run").glob("*.json")
-        )
+        job_dir = output_dir.parent / "payu_jobs" / str(run_number) / "run"
+        job_files = sorted(job_dir.glob("*.json"))
+        if not job_dir.exists() or not job_files:
+            print(
+                f"{job_dir} does not exist or no job files found. Cannot parse payu profiling logs."
+            )
+            return {}
+
         logs["payu"] = ProfilingLog(
             job_files[-1], PayuJSONProfilingParser()
         )  # The latest attempt
@@ -319,6 +337,15 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
     def save_profiling_data(self, run_number: int) -> None:
         """Parse the payu profiling logs of a successful run and store them in
         `self.profiling_data`.
+        Example of self.profiling_data:
+        {
+            'output000': {
+                'payu_setup_duration_seconds': <Quantity(47.5, 'second')>,
+                'payu_model_run_duration_seconds': <Quantity(6666.0, 'second')>,
+                'payu_archive_duration_seconds': <Quantity(8.0, 'second')>,
+                'payu_total_duration_seconds': <Quantity(7835.25, 'second')>,
+            }
+        }
         """
         output_dir = self.archive_path / f"output{run_number:03d}"
         try:
@@ -327,17 +354,12 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             print(f"Unable to read profiling logs in {output_dir}: {e}")
             return
 
-        payu_profiling_log = {}
-        for item in PAYU_PROFILING_ITEMS:
-            region = f"payu_{item}_duration_seconds"
-            try:
-                payu_profiling_log[region] = payu_logs[tmax].sel(region=region).data
-            except Exception as e:
-                print(
-                    f"Unable to parse profiling region '{region}' in {output_dir}: {e}"
-                )
+        payu_tmax = payu_logs[tmax]
 
-        self.profiling_data[output_dir.name] = payu_profiling_log
+        self.profiling_data[output_dir.name] = {
+            str(region): payu_tmax.sel(region=region).data
+            for region in payu_tmax["region"].values
+        }
 
     def wait_for_payu_run(self) -> list[str]:
         """Wait for the submitted payu run job(s) to finish, querying
@@ -367,6 +389,41 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             self.save_profiling_data(current_run_number)
 
         return
+
+    def print_profiling_data(self) -> None:
+        """Print the payu profiling timings (in seconds) as a table,
+        one row per metric and one column per output directory."""
+        if not self.profiling_data:
+            print("No profiling data available.")
+            return
+
+        output_dirs = list(self.profiling_data.keys())  # output000, output001, etc.
+        metrics = list(
+            next(iter(self.profiling_data.values()))
+        )  # Get the log metrics of each output directory
+
+        # Calculate table widths
+        metric_width = max(len(metric) for metric in metrics)
+        OUTPUT_STR_WIDTH = 12  # space to show string as "output000" or "output001"
+        separator = "-" * (metric_width + 8 + OUTPUT_STR_WIDTH * len(output_dirs))
+
+        # Header: space for metric names, then output directory names
+        header = f"{'':<{metric_width}}"
+        for output in output_dirs:
+            header += f"    {output:>{OUTPUT_STR_WIDTH}}"
+
+        print(f"{separator}\n{header}\n{separator}")
+
+        # Rows: start with the metric name (e.g. payu_setup_duration_seconds), then value of each output directory
+        for metric in metrics:
+            row = f"{metric:<{metric_width}}"
+
+            for output in output_dirs:
+                timing = self.profiling_data[output][metric]
+                row += f"    {timing.magnitude:>{OUTPUT_STR_WIDTH}.1f}"
+            print(row)
+
+        print(separator)
 
 
 class Experiments:
@@ -477,6 +534,7 @@ class Experiments:
             try:
                 exp.wait_for_payu_run()
                 print(f"Experiment {exp_name} completed successfully")
+                exp.print_profiling_data()
             except RuntimeError as e:
                 self.experiment_errors[exp_name] = str(e)
                 if catch_errors:
