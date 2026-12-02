@@ -50,6 +50,27 @@ CLONE_CONFIGS = {
     },
 }
 
+PAYU_TIMINGS = {
+    "payu_start_time": "2026-12-01T15:14:50.748807",
+    "payu_setup_duration_seconds": 47.5,
+    "payu_model_run_duration_seconds": 6666.0,
+    "payu_run_duration_seconds": 7777.0,
+    "payu_archive_duration_seconds": 8.0,
+    "payu_finish_time": "2026-12-01T17:25:25.998807",
+    "payu_total_duration_seconds": 7835.25,
+}
+
+
+PAYU_TIMINGS_2 = {
+    "payu_start_time": "2026-12-01T15:14:50.748807",
+    "payu_setup_duration_seconds": 47.5,
+    "payu_model_run_duration_seconds": 6066.0,
+    "payu_run_duration_seconds": 7077.0,
+    "payu_archive_duration_seconds": 6.0,
+    "payu_finish_time": "2026-12-01T17:25:25.998807",
+    "payu_total_duration_seconds": 7035.25,
+}
+
 
 def clone_config_repo(config_name, config_dir):
     """Clone necessary config files from a designated branch of a git repository.
