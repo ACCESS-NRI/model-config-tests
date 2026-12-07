@@ -6,7 +6,7 @@ authors = [
 ]
 description = "Test for ACCESS model (payu) configurations"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "Apache-2.0" }
 classifiers = [
     "Programming Language :: Python :: 3",
