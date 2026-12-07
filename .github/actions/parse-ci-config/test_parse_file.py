@@ -240,7 +240,7 @@ def sample_config():
         },
         "default": {
             "model-config-tests-version": "1.2.0",
-            "python-version": "3.10",
+            "python-version": "3.11",
             "payu-version": "2.0.0",
         },
     }
@@ -254,7 +254,7 @@ def test_parse_ci_config(sample_config, tmp_path):
     result = parse_ci_config("reproducibility", "release-1deg_jra55_ryf", config_file)
     assert result == {
         "model-config-tests-version": "1.2.0",
-        "python-version": "3.10",
+        "python-version": "3.11",
         "markers": "repro or repro_slow",
         "payu-version": "2.0.0",
         "walltime": "2:00:00",
@@ -263,7 +263,7 @@ def test_parse_ci_config(sample_config, tmp_path):
     result = parse_ci_config("reproducibility", "dev-branch-2", config_file)
     assert result == {
         "model-config-tests-version": "1.2.0",
-        "python-version": "3.10",
+        "python-version": "3.11",
         "markers": "default-repro",
         "payu-version": "2.0.0",
         "walltime": "",
