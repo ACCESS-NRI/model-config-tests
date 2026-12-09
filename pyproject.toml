@@ -25,6 +25,7 @@ dependencies = [
     "pytest-sugar",
     "netCDF4",
     "yamanifest",
+    "access-profiling@git+https://github.com/ACCESS-NRI/access-profiling.git@05ac071a17d5850bcee275137f4ee857ff2b8bbf",
 ]
 
 [project.optional-dependencies]

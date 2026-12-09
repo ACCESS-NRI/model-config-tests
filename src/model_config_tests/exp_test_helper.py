@@ -7,8 +7,12 @@ import subprocess as sp
 from pathlib import Path
 from typing import Optional
 
+import xarray as xr
 import yaml
+from access.profiling import PayuJSONProfilingParser, ProfilingLog
+from access.profiling.metrics import tmax
 
+from model_config_tests.models import application as model_application
 from model_config_tests.models import index as model_index
 from model_config_tests.util import (
     get_latest_run_info,
@@ -70,12 +74,56 @@ class ExpTestHelper:
         self.run_number = None
         self.n_runs = None
 
+        self.profiling_data = {}
+
     def set_model(self):
         """Set model based on payu config. Currently only setting top-level
         model"""
         self.model_name = self.config.get("model")
         ModelType = model_index[self.model_name]
         self.model = ModelType(self)
+        self.application = model_application[self.model_name]
+
+    def parse_run(self, output_dir: Path, run_number: int) -> dict[str, xr.Dataset]:
+        """Parses the logs of the model run and add profiling of payu itself.
+        Return:
+        ----------
+        dict[str, xr.Dataset]
+            A dictionary of profiling logs, keyed by log name.
+            For example, {'UM': xr.Dataset, 'payu': xr.Dataset}
+
+            example of logs["payu"]:
+            <xarray.Dataset> Size: 532B
+            Dimensions:       (region: 4)
+            Coordinates:
+            * region        (region) <U31 'payu_setup_duration_seconds' ... 'payu_total_duration_seconds'
+            Data variables:
+                maximum time  (region) float64 [s] 12.3 6666.0 45.6 6730.2
+        """
+        if not output_dir.exists():
+            print(
+                f"Output directory {output_dir} does not exist. Cannot parse payu profiling logs."
+            )
+            return {}
+
+        # Build the application configuration of this model from the control dir
+        application_config = self.application.from_control(Path(self.control_path))
+        logs = application_config.component_logs(output_dir)
+
+        # Add Payu's own profiling log
+        job_dir = output_dir.parent / "payu_jobs" / str(run_number) / "run"
+        job_files = sorted(job_dir.glob("*.json"))
+        if not job_dir.exists() or not job_files:
+            print(
+                f"{job_dir} does not exist or no job files found. Cannot parse payu profiling logs."
+            )
+            return {}
+
+        logs["payu"] = ProfilingLog(
+            job_files[-1], PayuJSONProfilingParser()
+        )  # The latest attempt
+
+        return {name: log.parse() for name, log in logs.items()}
 
     def extract_checksums(
         self,
@@ -286,6 +334,33 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             # Change back to original working directory
             os.chdir(owd)
 
+    def save_profiling_data(self, run_number: int) -> None:
+        """Parse the payu profiling logs of a successful run and store them in
+        `self.profiling_data`.
+        Example of self.profiling_data:
+        {
+            'output000': {
+                'payu_setup_duration_seconds': <Quantity(47.5, 'second')>,
+                'payu_model_run_duration_seconds': <Quantity(6666.0, 'second')>,
+                'payu_archive_duration_seconds': <Quantity(8.0, 'second')>,
+                'payu_total_duration_seconds': <Quantity(7835.25, 'second')>,
+            }
+        }
+        """
+        output_dir = self.archive_path / f"output{run_number:03d}"
+        try:
+            payu_logs = self.parse_run(output_dir, run_number)["payu"]
+        except Exception as e:
+            print(f"Unable to read profiling logs in {output_dir}: {e}")
+            return
+
+        payu_tmax = payu_logs[tmax]
+
+        self.profiling_data[output_dir.name] = {
+            str(region): payu_tmax.sel(region=region).data
+            for region in payu_tmax["region"].values
+        }
+
     def wait_for_payu_run(self) -> list[str]:
         """Wait for the submitted payu run job(s) to finish, querying
         `payu status --json` for job status rather than parsing stdout/log
@@ -310,7 +385,45 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
                 f"Job {run_info.get('job_id')} for run {current_run_number} finished successfully."
             )
 
+            # Payu exited successfully, so save the profiling data of this run
+            self.save_profiling_data(current_run_number)
+
         return
+
+    def print_profiling_data(self) -> None:
+        """Print the payu profiling timings (in seconds) as a table,
+        one row per metric and one column per output directory."""
+        if not self.profiling_data:
+            print("No profiling data available.")
+            return
+
+        output_dirs = list(self.profiling_data.keys())  # output000, output001, etc.
+        metrics = list(
+            next(iter(self.profiling_data.values()))
+        )  # Get the log metrics of each output directory
+
+        # Calculate table widths
+        metric_width = max(len(metric) for metric in metrics)
+        OUTPUT_STR_WIDTH = 12  # space to show string as "output000" or "output001"
+        separator = "-" * (metric_width + 8 + OUTPUT_STR_WIDTH * len(output_dirs))
+
+        # Header: space for metric names, then output directory names
+        header = f"{'':<{metric_width}}"
+        for output in output_dirs:
+            header += f"    {output:>{OUTPUT_STR_WIDTH}}"
+
+        print(f"{separator}\n{header}\n{separator}")
+
+        # Rows: start with the metric name (e.g. payu_setup_duration_seconds), then value of each output directory
+        for metric in metrics:
+            row = f"{metric:<{metric_width}}"
+
+            for output in output_dirs:
+                timing = self.profiling_data[output][metric]
+                row += f"    {timing.magnitude:>{OUTPUT_STR_WIDTH}.1f}"
+            print(row)
+
+        print(separator)
 
 
 class Experiments:
@@ -421,6 +534,7 @@ class Experiments:
             try:
                 exp.wait_for_payu_run()
                 print(f"Experiment {exp_name} completed successfully")
+                exp.print_profiling_data()
             except RuntimeError as e:
                 self.experiment_errors[exp_name] = str(e)
                 if catch_errors:
