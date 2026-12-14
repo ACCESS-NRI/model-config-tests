@@ -534,8 +534,8 @@ def test_parse_run(isolated_config, write_payu_job_file, config_name):
     # Create two Payu job JSON files, should read the second job file
     modified_timings = PAYU_TIMINGS.copy()
     modified_timings["payu_total_duration_seconds"] = 8000.0
-    write_payu_job_file(exp, 0, "10001-gadi.json", timings=modified_timings)
-    write_payu_job_file(exp, 0, "20002-gadi.json", timings=PAYU_TIMINGS)
+    write_payu_job_file(exp, 0, "10001.gadi-pbs.json", timings=modified_timings)
+    write_payu_job_file(exp, 0, "20002.gadi-pbs.json", timings=PAYU_TIMINGS)
 
     # Parse the profiling logs.
     payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)["payu"]
@@ -572,10 +572,16 @@ def test_parse_run_no_payu_job_file(isolated_config, capsys, job_dir_exists):
 
     # Check that the Payu profiling logs is {} and the message is printed
     captured = capsys.readouterr().out
-    assert (
-        f"{job_dir} does not exist or no job files found. Cannot parse payu profiling logs."
-        in captured
-    )
+    if job_dir_exists:
+        assert (
+            f"No payu job files found in {job_dir}. Cannot parse payu profiling logs."
+            in captured
+        )
+    else:
+        assert (
+            f"{job_dir} does not exist. Cannot parse payu profiling logs."
+            in captured
+        )
 
 
 def test_parse_run_no_output_dir(isolated_config, capsys):
@@ -627,8 +633,8 @@ def test_save_profiling_data(isolated_config, write_payu_job_file, config_name):
     # Create two Payu job JSON files.
     modified_timings = PAYU_TIMINGS.copy()
     modified_timings["payu_total_duration_seconds"] = 8000.0
-    write_payu_job_file(exp, 0, "10001-gadi.json", timings=modified_timings)
-    write_payu_job_file(exp, 0, "20002-gadi.json", timings=PAYU_TIMINGS)
+    write_payu_job_file(exp, 0, "10001.gadi-pbs.json", timings=modified_timings)
+    write_payu_job_file(exp, 0, "20002.gadi-pbs.json", timings=PAYU_TIMINGS)
 
     exp.save_profiling_data(run_number=0)
     payu_profiling_log = exp.profiling_data["output000"]
@@ -664,7 +670,7 @@ def test_print_profiling_data_empty(capsys):
 def test_print_profiling_data(
     isolated_config, write_payu_job_file, capsys, config_name
 ):
-    """Check that profiling timings are printed as a table."""
+    """Check that profiling timings are printed as a table. Test with one and two runs."""
     # Get an isolated copy of a model configuration.
     _, control_path = isolated_config(config_name)
 
@@ -676,12 +682,27 @@ def test_print_profiling_data(
 
     # Prepare output000 log files
     exp.output000.mkdir(parents=True, exist_ok=True)
-    write_payu_job_file(exp, 0, "10001-gadi.json", timings=PAYU_TIMINGS)
+    write_payu_job_file(exp, 0, "10001.gadi-pbs.json", timings=PAYU_TIMINGS)
     exp.save_profiling_data(run_number=0)
+
+    exp.print_profiling_data()
+    captured = capsys.readouterr()
+
+    expected_output = """---------------------------------------------------
+                                      output000
+---------------------------------------------------
+payu_setup_duration_seconds                47.5
+payu_model_run_duration_seconds          6666.0
+payu_run_duration_seconds                7777.0
+payu_archive_duration_seconds               8.0
+payu_total_duration_seconds              7835.2
+---------------------------------------------------
+"""
+    assert captured.out == expected_output
 
     # Prepare output001 log files
     exp.output001.mkdir(parents=True, exist_ok=True)
-    write_payu_job_file(exp, 1, "20002-gadi.json", timings=PAYU_TIMINGS_2)
+    write_payu_job_file(exp, 1, "20002.gadi-pbs.json", timings=PAYU_TIMINGS_2)
     exp.save_profiling_data(run_number=1)
 
     exp.print_profiling_data()

@@ -111,11 +111,19 @@ class ExpTestHelper:
         logs = application_config.component_logs(output_dir)
 
         # Add Payu's own profiling log
-        job_dir = output_dir.parent / "payu_jobs" / str(run_number) / "run"
-        job_files = sorted(job_dir.glob("*.json"))
-        if not job_dir.exists() or not job_files:
+        job_dir = self.archive_path / "payu_jobs" / str(run_number) / "run"
+        if not job_dir.exists():
+            print(f"{job_dir} does not exist. Cannot parse payu profiling logs.")
+            return {}
+
+        job_files = sorted(
+            job_dir.glob("*.json"),
+            # Sort by the integer part of the filename (e.g., 185393510.gadi-pbs.json)
+            key=lambda p: int(p.name.split(".")[0]),
+        )
+        if not job_files:
             print(
-                f"{job_dir} does not exist or no job files found. Cannot parse payu profiling logs."
+                f"No payu job files found in {job_dir}. Cannot parse payu profiling logs."
             )
             return {}
 
@@ -349,9 +357,18 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
         """
         output_dir = self.archive_path / f"output{run_number:03d}"
         try:
-            payu_logs = self.parse_run(output_dir, run_number)["payu"]
-        except Exception as e:
-            print(f"Unable to read profiling logs in {output_dir}: {e}")
+            run_logs = self.parse_run(output_dir, run_number)
+            payu_logs = run_logs.get("payu", None)
+
+            if payu_logs is None:
+                print(f"No payu profiling logs found for {output_dir}.")
+                return
+            
+        except ValueError as e:
+            # self.application.from_control may raise ValueError if failed to read the config.
+            print(
+                f"Unable to read config and build profiling logs for {output_dir}: {e}"
+            )
             return
 
         payu_tmax = payu_logs[tmax]
@@ -392,12 +409,23 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
 
     def print_profiling_data(self) -> None:
         """Print the payu profiling timings (in seconds) as a table,
-        one row per metric and one column per output directory."""
+                one row per metric and one column per output directory.
+                An example of output:
+        ---------------------------------------------------------------
+                                              output000       output001
+        ---------------------------------------------------------------
+        payu_setup_duration_seconds                47.5            47.5
+        payu_model_run_duration_seconds          6666.0          6066.0
+        payu_run_duration_seconds                7777.0          7077.0
+        payu_archive_duration_seconds               8.0             6.0
+        payu_total_duration_seconds              7835.2          7035.2
+        ---------------------------------------------------------------
+        """
         if not self.profiling_data:
             print("No profiling data available.")
             return
 
-        output_dirs = list(self.profiling_data.keys())  # output000, output001, etc.
+        output_dirs = list(self.profiling_data)  # output000, output001, etc.
         metrics = list(
             next(iter(self.profiling_data.values()))
         )  # Get the log metrics of each output directory
