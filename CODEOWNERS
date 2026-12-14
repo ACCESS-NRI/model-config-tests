@@ -1,0 +1,18 @@
+# CI related files
+.github @atteggiani @Qian-HuiChen @CodeGat @aidanheerdegen
+
+# This file
+/CODEOWNERS @Qian-HuiChen @atteggiani @aidanheerdegen
+
+# By default all files require review
+@Qian-HuiChen @atteggiani 
+
+# Specific model tests are the responsibility of model developers
+/src/model_config_tests/models/accessesm1p5.py @blimlim @dougiesquire
+/src/model_config_tests/models/accessesm1p6.py @blimlim @anton-seaice
+/src/model_config_tests/models/accessom2.py @anton-seaice @dougiesquire
+/src/model_config_tests/models/accessom3.py @minghangli-uni @dougiesquire
+/src/model_config_tests/config_tests/qa/test_access_esm1p5_config.py @blimlim @dougiesquire
+/src/model_config_tests/config_tests/qa/test_access_esm1p6_config.py @blimlim @anton-seaice
+/src/model_config_tests/config_tests/qa/test_access_om2_config.py @anton-seaice @dougiesquire
+/src/model_config_tests/config_tests/qa/test_access_om3_config.py @anton-seaice @minghangli-uni
