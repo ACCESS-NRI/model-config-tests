@@ -16,3 +16,8 @@
 /src/model_config_tests/config_tests/qa/test_access_esm1p6_config.py @blimlim @anton-seaice
 /src/model_config_tests/config_tests/qa/test_access_om2_config.py @anton-seaice @dougiesquire
 /src/model_config_tests/config_tests/qa/test_access_om3_config.py @anton-seaice @minghangli-uni
+
+/tests/config_tests/qa/test_test_access_esm1p5_config.py @blimlim @dougiesquire
+/tests/config_tests/qa/test_test_access_esm1p6_config.py @blimlim @anton-seaice
+/tests/config_tests/qa/test_test_access_om2_config.py @anton-seaice @dougiesquire
+/tests/config_tests/qa/test_test_access_om3_config.py @anton-seaice @minghangli-uni
