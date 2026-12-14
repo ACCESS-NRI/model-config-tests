@@ -579,8 +579,7 @@ def test_parse_run_no_payu_job_file(isolated_config, capsys, job_dir_exists):
         )
     else:
         assert (
-            f"{job_dir} does not exist. Cannot parse payu profiling logs."
-            in captured
+            f"{job_dir} does not exist. Cannot parse payu profiling logs." in captured
         )
 
 

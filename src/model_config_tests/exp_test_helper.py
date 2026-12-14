@@ -363,7 +363,7 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             if payu_logs is None:
                 print(f"No payu profiling logs found for {output_dir}.")
                 return
-            
+
         except ValueError as e:
             # self.application.from_control may raise ValueError if failed to read the config.
             print(
