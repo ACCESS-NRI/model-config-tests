@@ -632,7 +632,7 @@ def test_parse_run_no_output_dir(isolated_config, capsys):
     )
 
 
-def test_parse_run_lark_error(isolated_config, capsys):
+def test_parse_run_lark_error(isolated_config, capsys, monkeypatch):
     """This test checks that parse_run returns {} when no output directory is found."""
     # Get an isolated copy of the access-esm1.6 configuration.
     _, control_path = isolated_config("esm1p6-piCtrl")
@@ -645,7 +645,11 @@ def test_parse_run_lark_error(isolated_config, capsys):
     exp.output000.mkdir(parents=True, exist_ok=True)
 
     # Parse the profiling logs, should be {}
-    exp.application.from_control = Mock(side_effect=Exception("Lark parsing error"))
+    monkeypatch.setattr(
+        exp.application,
+        "from_control",
+        Mock(side_effect=Exception("Lark parsing error")),
+    )
     payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)
     assert payu_profiling_logs == {}
 
