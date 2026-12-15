@@ -107,7 +107,14 @@ class ExpTestHelper:
             return {}
 
         # Build the application configuration of this model from the control dir
-        application_config = self.application.from_control(Path(self.control_path))
+        try:
+            application_config = self.application.from_control(Path(self.control_path))
+        except Exception as e:
+            print(
+                f"Unable to build application config from control path '{self.control_path}': {e}"
+            )
+            return {}
+
         logs = application_config.component_logs(output_dir)
 
         # Add Payu's own profiling log
@@ -131,7 +138,20 @@ class ExpTestHelper:
             job_files[-1], PayuJSONProfilingParser()
         )  # The latest attempt
 
-        return {name: log.parse() for name, log in logs.items()}
+        return self.parse_logs(logs)
+
+    def parse_logs(self, logs: dict[str, ProfilingLog]) -> dict[str, xr.Dataset]:
+        """Parse the logs and return a dictionary of xarray datasets"""
+        parsed_log = {}
+
+        for name, log in logs.items():
+            try:
+                parsed_log[name] = log.parse()
+            except Exception as e:
+                print(f"Unable to parse log '{name}': {e}")
+                parsed_log[name] = None
+
+        return parsed_log
 
     def extract_checksums(
         self,
@@ -412,13 +432,13 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
         one row per metric and one column per output directory.
         An example of output:
         ---------------------------------------------------------------
-                                              output000       output001
+                                                  output000   output001
         ---------------------------------------------------------------
-        payu_setup_duration_seconds                47.5            47.5
-        payu_model_run_duration_seconds          6666.0          6066.0
-        payu_run_duration_seconds                7777.0          7077.0
-        payu_archive_duration_seconds               8.0             6.0
-        payu_total_duration_seconds              7835.2          7035.2
+        payu_setup_duration_seconds                    47.5        47.5
+        payu_model_run_duration_seconds              6666.0      6066.0
+        payu_run_duration_seconds                    7777.0      7077.0
+        payu_archive_duration_seconds                   8.0         6.0
+        payu_total_duration_seconds                  7835.2      7035.2
         ---------------------------------------------------------------
         """
         if not self.profiling_data:
@@ -431,14 +451,14 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
         )  # Get the log metrics of each output directory
 
         # Calculate table widths
-        metric_colunm_width = (
+        metric_column_width = (
             max(len(metric) for metric in metrics) + 8
         )  # Total space to fit the metric column text in the table
         output_column_width = 12  # Total space to fit each output column text in the table (e.g., "output000", "output001")
-        separator = "-" * (metric_colunm_width + output_column_width * len(output_dirs))
+        separator = "-" * (metric_column_width + output_column_width * len(output_dirs))
 
         # Header: space for metric names, then output directory names
-        header = " " * metric_colunm_width
+        header = " " * metric_column_width
         for output_dir in output_dirs:
             header += f"{output_dir:>{output_column_width}}"
 
@@ -446,7 +466,7 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
 
         # Rows: start with the metric name (e.g. payu_setup_duration_seconds), then value of each output directory
         for metric in metrics:
-            row = f"{metric:<{metric_colunm_width}}"
+            row = f"{metric:<{metric_column_width}}"
 
             for output_dir in output_dirs:
                 duration = self.profiling_data[output_dir][metric].magnitude

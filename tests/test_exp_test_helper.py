@@ -5,7 +5,9 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+import xarray as xr
 import yaml
+from access.profiling import ProfilingLog
 from access.profiling.metrics import tmax
 from netCDF4 import Dataset
 
@@ -508,6 +510,30 @@ def test_setup_exp_correct_config(
     assert config["laboratory"] == str(exp.lab_path)
 
 
+def test_parse_logs(exp):
+    """This checks if parse_logs successfully turns the profilinglog into a dictionary and
+    leave those failed fiels as None"""
+    payu_dataset = xr.Dataset({"payu_setup_duration_time": 2.0})
+    model_dataset = xr.Dataset({"temperature": 25.0})
+
+    logs = {
+        "payu": Mock(spec=ProfilingLog),
+        "model": Mock(spec=ProfilingLog),
+        "invalid": Mock(spec=ProfilingLog),
+    }
+
+    logs["payu"].parse.return_value = payu_dataset
+    logs["model"].parse.return_value = model_dataset
+    logs["invalid"].parse.side_effect = ValueError("Invalid profiling log")
+
+    result = exp.parse_logs(logs)
+
+    assert result.keys() == {"payu", "model", "invalid"}
+    xr.testing.assert_equal(result["payu"], payu_dataset)
+    xr.testing.assert_equal(result["model"], model_dataset)
+    assert result["invalid"] is None
+
+
 @pytest.mark.parametrize(
     "config_name",
     [
@@ -604,6 +630,28 @@ def test_parse_run_no_output_dir(isolated_config, capsys):
         f"Output directory {exp.output000} does not exist. Cannot parse payu profiling logs."
         in captured
     )
+
+
+def test_parse_run_lark_error(isolated_config, capsys):
+    """This test checks that parse_run returns {} when no output directory is found."""
+    # Get an isolated copy of the access-esm1.6 configuration.
+    _, control_path = isolated_config("esm1p6-piCtrl")
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+    exp.output000.mkdir(parents=True, exist_ok=True)
+
+    # Parse the profiling logs, should be {}
+    exp.application.from_control = Mock(side_effect=Exception("Lark parsing error"))
+    payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)
+    assert payu_profiling_logs == {}
+
+    # Check that the message is printed
+    captured = capsys.readouterr().out
+    assert "Unable to build application config from control path" in captured
 
 
 @pytest.mark.parametrize(
