@@ -409,8 +409,8 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
 
     def print_profiling_data(self) -> None:
         """Print the payu profiling timings (in seconds) as a table,
-                one row per metric and one column per output directory.
-                An example of output:
+        one row per metric and one column per output directory.
+        An example of output:
         ---------------------------------------------------------------
                                               output000       output001
         ---------------------------------------------------------------
@@ -431,24 +431,26 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
         )  # Get the log metrics of each output directory
 
         # Calculate table widths
-        metric_width = max(len(metric) for metric in metrics)
-        OUTPUT_STR_WIDTH = 12  # space to show string as "output000" or "output001"
-        separator = "-" * (metric_width + 8 + OUTPUT_STR_WIDTH * len(output_dirs))
+        metric_colunm_width = (
+            max(len(metric) for metric in metrics) + 8
+        )  # Total space to fit the metric column text in the table
+        output_column_width = 12  # Total space to fit each output column text in the table (e.g., "output000", "output001")
+        separator = "-" * (metric_colunm_width + output_column_width * len(output_dirs))
 
         # Header: space for metric names, then output directory names
-        header = f"{'':<{metric_width}}"
-        for output in output_dirs:
-            header += f"    {output:>{OUTPUT_STR_WIDTH}}"
+        header = " " * metric_colunm_width
+        for output_dir in output_dirs:
+            header += f"{output_dir:>{output_column_width}}"
 
         print(f"{separator}\n{header}\n{separator}")
 
         # Rows: start with the metric name (e.g. payu_setup_duration_seconds), then value of each output directory
         for metric in metrics:
-            row = f"{metric:<{metric_width}}"
+            row = f"{metric:<{metric_colunm_width}}"
 
-            for output in output_dirs:
-                timing = self.profiling_data[output][metric]
-                row += f"    {timing.magnitude:>{OUTPUT_STR_WIDTH}.1f}"
+            for output_dir in output_dirs:
+                duration = self.profiling_data[output_dir][metric].magnitude
+                row += f"{duration:>{output_column_width}.1f}"
             print(row)
 
         print(separator)
