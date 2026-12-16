@@ -11,6 +11,7 @@ import xarray as xr
 import yaml
 from access.profiling import PayuJSONProfilingParser, ProfilingLog
 from access.profiling.metrics import tmax
+from tabulate import tabulate
 
 from model_config_tests.models import application as model_application
 from model_config_tests.models import index as model_index
@@ -431,15 +432,19 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
         """Print the payu profiling timings (in seconds) as a table,
         one row per metric and one column per output directory.
         An example of output:
-        ---------------------------------------------------------------
-                                                  output000   output001
-        ---------------------------------------------------------------
-        payu_setup_duration_seconds                    47.5        47.5
-        payu_model_run_duration_seconds              6666.0      6066.0
-        payu_run_duration_seconds                    7777.0      7077.0
-        payu_archive_duration_seconds                   8.0         6.0
-        payu_total_duration_seconds                  7835.2      7035.2
-        ---------------------------------------------------------------
+        ┌─────────────────────────────────┬─────────────┬─────────────┐
+        │ Metrics                         │   output000 │   output001 │
+        ├─────────────────────────────────┼─────────────┼─────────────┤
+        │ payu_setup_duration_seconds     │       47.5  │       47.5  │
+        ├─────────────────────────────────┼─────────────┼─────────────┤
+        │ payu_model_run_duration_seconds │     6666    │     6066    │
+        ├─────────────────────────────────┼─────────────┼─────────────┤
+        │ payu_run_duration_seconds       │     7777    │     7077    │
+        ├─────────────────────────────────┼─────────────┼─────────────┤
+        │ payu_archive_duration_seconds   │        8    │        6    │
+        ├─────────────────────────────────┼─────────────┼─────────────┤
+        │ payu_total_duration_seconds     │     7835.25 │     7035.25 │
+        └─────────────────────────────────┴─────────────┴─────────────┘
         """
         if not self.profiling_data:
             print("No profiling data available.")
@@ -450,30 +455,15 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
             next(iter(self.profiling_data.values()))
         )  # Get the log metrics of each output directory
 
-        # Calculate table widths
-        metric_column_width = (
-            max(len(metric) for metric in metrics) + 8
-        )  # Total space to fit the metric column text in the table
-        output_column_width = 12  # Total space to fit each output column text in the table (e.g., "output000", "output001")
-        separator = "-" * (metric_column_width + output_column_width * len(output_dirs))
+        # Generate the table with tabulate package
+        table = {"Metrics": metrics}
 
-        # Header: space for metric names, then output directory names
-        header = " " * metric_column_width
         for output_dir in output_dirs:
-            header += f"{output_dir:>{output_column_width}}"
+            table[output_dir] = [
+                self.profiling_data[output_dir][metric].magnitude for metric in metrics
+            ]
 
-        print(f"{separator}\n{header}\n{separator}")
-
-        # Rows: start with the metric name (e.g. payu_setup_duration_seconds), then value of each output directory
-        for metric in metrics:
-            row = f"{metric:<{metric_column_width}}"
-
-            for output_dir in output_dirs:
-                duration = self.profiling_data[output_dir][metric].magnitude
-                row += f"{duration:>{output_column_width}.1f}"
-            print(row)
-
-        print(separator)
+        print(tabulate(table, headers="keys", tablefmt="simple_grid"))
 
 
 class Experiments:

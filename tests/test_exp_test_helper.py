@@ -739,15 +739,19 @@ def test_print_profiling_data(
     exp.print_profiling_data()
     captured = capsys.readouterr()
 
-    expected_output = """---------------------------------------------------
-                                          output000
----------------------------------------------------
-payu_setup_duration_seconds                    47.5
-payu_model_run_duration_seconds              6666.0
-payu_run_duration_seconds                    7777.0
-payu_archive_duration_seconds                   8.0
-payu_total_duration_seconds                  7835.2
----------------------------------------------------
+    expected_output = """┌─────────────────────────────────┬─────────────┐
+│ Metrics                         │   output000 │
+├─────────────────────────────────┼─────────────┤
+│ payu_setup_duration_seconds     │       47.5  │
+├─────────────────────────────────┼─────────────┤
+│ payu_model_run_duration_seconds │     6666    │
+├─────────────────────────────────┼─────────────┤
+│ payu_run_duration_seconds       │     7777    │
+├─────────────────────────────────┼─────────────┤
+│ payu_archive_duration_seconds   │        8    │
+├─────────────────────────────────┼─────────────┤
+│ payu_total_duration_seconds     │     7835.25 │
+└─────────────────────────────────┴─────────────┘
 """
     assert captured.out == expected_output
 
@@ -759,14 +763,18 @@ payu_total_duration_seconds                  7835.2
     exp.print_profiling_data()
     captured = capsys.readouterr()
 
-    expected_output = """---------------------------------------------------------------
-                                          output000   output001
----------------------------------------------------------------
-payu_setup_duration_seconds                    47.5        47.5
-payu_model_run_duration_seconds              6666.0      6066.0
-payu_run_duration_seconds                    7777.0      7077.0
-payu_archive_duration_seconds                   8.0         6.0
-payu_total_duration_seconds                  7835.2      7035.2
----------------------------------------------------------------
+    expected_output = """┌─────────────────────────────────┬─────────────┬─────────────┐
+│ Metrics                         │   output000 │   output001 │
+├─────────────────────────────────┼─────────────┼─────────────┤
+│ payu_setup_duration_seconds     │       47.5  │       47.5  │
+├─────────────────────────────────┼─────────────┼─────────────┤
+│ payu_model_run_duration_seconds │     6666    │     6066    │
+├─────────────────────────────────┼─────────────┼─────────────┤
+│ payu_run_duration_seconds       │     7777    │     7077    │
+├─────────────────────────────────┼─────────────┼─────────────┤
+│ payu_archive_duration_seconds   │        8    │        6    │
+├─────────────────────────────────┼─────────────┼─────────────┤
+│ payu_total_duration_seconds     │     7835.25 │     7035.25 │
+└─────────────────────────────────┴─────────────┴─────────────┘
 """
     assert captured.out == expected_output
