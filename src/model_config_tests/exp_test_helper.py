@@ -463,7 +463,14 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
                 self.profiling_data[output_dir][metric].magnitude for metric in metrics
             ]
 
-        print(tabulate(table, headers="keys", tablefmt="simple_grid"))
+        formatted_table: str = tabulate(table, headers="keys", tablefmt="simple_grid")
+
+        print(formatted_table)
+
+        # Output this table as a job summary (if run via GitHub Actions)
+        if os.getenv("GITHUB_STEP_SUMMARY"):
+            with open("GITHUB_STEP_SUMMARY", "a") as f:
+                f.write(formatted_table)
 
 
 class Experiments:
