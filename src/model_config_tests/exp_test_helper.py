@@ -101,43 +101,42 @@ class ExpTestHelper:
             Data variables:
                 maximum time  (region) float64 [s] 12.3 6666.0 45.6 6730.2
         """
+        logs = {}
         if not output_dir.exists():
             print(
                 f"Output directory {output_dir} does not exist. Cannot parse payu profiling logs."
             )
-            return {}
+            return logs
 
         # Build the application configuration of this model from the control dir
         try:
             application_config = self.application.from_control(Path(self.control_path))
+            logs = application_config.component_logs(output_dir)
         except Exception as e:
             print(
                 f"Unable to build application config from control path '{self.control_path}': {e}"
             )
-            return {}
-
-        logs = application_config.component_logs(output_dir)
 
         # Add Payu's own profiling log
         job_dir = self.archive_path / "payu_jobs" / str(run_number) / "run"
-        if not job_dir.exists():
-            print(f"{job_dir} does not exist. Cannot parse payu profiling logs.")
-            return {}
-
-        job_files = sorted(
-            job_dir.glob("*.json"),
-            # Sort by the integer part of the filename (e.g., 185393510.gadi-pbs.json)
-            key=lambda p: int(p.name.split(".")[0]),
-        )
-        if not job_files:
-            print(
-                f"No payu job files found in {job_dir}. Cannot parse payu profiling logs."
+        if job_dir.exists():
+            job_files = sorted(
+                job_dir.glob("*.json"),
+                # Sort by the integer part of the filename (e.g., 185393510.gadi-pbs.json)
+                key=lambda p: int(p.name.split(".")[0]),
             )
-            return {}
 
-        logs["payu"] = ProfilingLog(
-            job_files[-1], PayuJSONProfilingParser()
-        )  # The latest attempt
+            if job_files:
+                logs["payu"] = ProfilingLog(
+                    job_files[-1], PayuJSONProfilingParser()
+                )  # The latest attempt
+            else:
+                print(
+                    f"No payu job files found in {job_dir}. Cannot parse payu profiling logs."
+                )
+
+        else:
+            print(f"{job_dir} does not exist. Cannot parse payu profiling logs.")
 
         return self.parse_logs(logs)
 
@@ -150,7 +149,6 @@ class ExpTestHelper:
                 parsed_log[name] = log.parse()
             except Exception as e:
                 print(f"Unable to parse log '{name}': {e}")
-                parsed_log[name] = None
 
         return parsed_log
 
@@ -463,14 +461,16 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
                 self.profiling_data[output_dir][metric].magnitude for metric in metrics
             ]
 
-        formatted_table: str = tabulate(table, headers="keys", tablefmt="simple_grid")
+        markdown_table = tabulate(
+            table, headers="keys", tablefmt="github", floatfmt=".1f"
+        )
+        print(markdown_table)
 
-        print(formatted_table)
-
-        # Output this table as a job summary (if run via GitHub Actions)
-        if os.getenv("GITHUB_STEP_SUMMARY"):
-            with open("GITHUB_STEP_SUMMARY", "a") as f:
-                f.write(formatted_table)
+        # Save the markdown table to a file in the archive/profiling dir
+        summary_path = self.archive_path / "profiling" / f"{self.exp_name}.md"
+        summary_path.parent.mkdir(parents=True, exist_ok=True)
+        with open(summary_path, "w") as f:
+            f.write(markdown_table)
 
 
 class Experiments:

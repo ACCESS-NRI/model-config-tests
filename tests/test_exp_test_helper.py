@@ -528,10 +528,9 @@ def test_parse_logs(exp):
 
     result = exp.parse_logs(logs)
 
-    assert result.keys() == {"payu", "model", "invalid"}
+    assert result.keys() == {"payu", "model"}
     xr.testing.assert_equal(result["payu"], payu_dataset)
     xr.testing.assert_equal(result["model"], model_dataset)
-    assert result["invalid"] is None
 
 
 @pytest.mark.parametrize(
@@ -633,7 +632,7 @@ def test_parse_run_no_output_dir(isolated_config, capsys):
 
 
 def test_parse_run_lark_error(isolated_config, capsys, monkeypatch):
-    """This test checks that parse_run returns {} when no output directory is found."""
+    """This test checks that parse_run returns {} when the control cannot be read"""
     # Get an isolated copy of the access-esm1.6 configuration.
     _, control_path = isolated_config("esm1p6-piCtrl")
 
@@ -739,21 +738,19 @@ def test_print_profiling_data(
     exp.print_profiling_data()
     captured = capsys.readouterr()
 
-    expected_output = """┌─────────────────────────────────┬─────────────┐
-│ Metrics                         │   output000 │
-├─────────────────────────────────┼─────────────┤
-│ payu_setup_duration_seconds     │       47.5  │
-├─────────────────────────────────┼─────────────┤
-│ payu_model_run_duration_seconds │     6666    │
-├─────────────────────────────────┼─────────────┤
-│ payu_run_duration_seconds       │     7777    │
-├─────────────────────────────────┼─────────────┤
-│ payu_archive_duration_seconds   │        8    │
-├─────────────────────────────────┼─────────────┤
-│ payu_total_duration_seconds     │     7835.25 │
-└─────────────────────────────────┴─────────────┘
+    expected_output = """| Metrics                         |   output000 |
+|---------------------------------|-------------|
+| payu_setup_duration_seconds     |        47.5 |
+| payu_model_run_duration_seconds |      6666.0 |
+| payu_run_duration_seconds       |      7777.0 |
+| payu_archive_duration_seconds   |         8.0 |
+| payu_total_duration_seconds     |      7835.2 |
 """
     assert captured.out == expected_output
+
+    # A markdown table is also saved under the experiment location
+    summary = (exp.archive_path / "profiling" / f"{exp.exp_name}.md").read_text()
+    assert expected_output.strip() in summary.strip()
 
     # Prepare output001 log files
     exp.output001.mkdir(parents=True, exist_ok=True)
@@ -763,18 +760,16 @@ def test_print_profiling_data(
     exp.print_profiling_data()
     captured = capsys.readouterr()
 
-    expected_output = """┌─────────────────────────────────┬─────────────┬─────────────┐
-│ Metrics                         │   output000 │   output001 │
-├─────────────────────────────────┼─────────────┼─────────────┤
-│ payu_setup_duration_seconds     │       47.5  │       47.5  │
-├─────────────────────────────────┼─────────────┼─────────────┤
-│ payu_model_run_duration_seconds │     6666    │     6066    │
-├─────────────────────────────────┼─────────────┼─────────────┤
-│ payu_run_duration_seconds       │     7777    │     7077    │
-├─────────────────────────────────┼─────────────┼─────────────┤
-│ payu_archive_duration_seconds   │        8    │        6    │
-├─────────────────────────────────┼─────────────┼─────────────┤
-│ payu_total_duration_seconds     │     7835.25 │     7035.25 │
-└─────────────────────────────────┴─────────────┴─────────────┘
+    expected_output = """| Metrics                         |   output000 |   output001 |
+|---------------------------------|-------------|-------------|
+| payu_setup_duration_seconds     |        47.5 |        47.5 |
+| payu_model_run_duration_seconds |      6666.0 |      6066.0 |
+| payu_run_duration_seconds       |      7777.0 |      7077.0 |
+| payu_archive_duration_seconds   |         8.0 |         6.0 |
+| payu_total_duration_seconds     |      7835.2 |      7035.2 |
 """
     assert captured.out == expected_output
+
+    # A markdown table is also saved under the experiment location
+    summary = (exp.archive_path / "profiling" / f"{exp.exp_name}.md").read_text()
+    assert expected_output.strip() in summary.strip()
