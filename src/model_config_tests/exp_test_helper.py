@@ -430,19 +430,13 @@ but `payu setup` will take longer to run as it needs to re-calculate all the md5
         """Print the payu profiling timings (in seconds) as a table,
         one row per metric and one column per output directory.
         An example of output:
-        ┌─────────────────────────────────┬─────────────┬─────────────┐
-        │ Metrics                         │   output000 │   output001 │
-        ├─────────────────────────────────┼─────────────┼─────────────┤
-        │ payu_setup_duration_seconds     │       47.5  │       47.5  │
-        ├─────────────────────────────────┼─────────────┼─────────────┤
-        │ payu_model_run_duration_seconds │     6666    │     6066    │
-        ├─────────────────────────────────┼─────────────┼─────────────┤
-        │ payu_run_duration_seconds       │     7777    │     7077    │
-        ├─────────────────────────────────┼─────────────┼─────────────┤
-        │ payu_archive_duration_seconds   │        8    │        6    │
-        ├─────────────────────────────────┼─────────────┼─────────────┤
-        │ payu_total_duration_seconds     │     7835.25 │     7035.25 │
-        └─────────────────────────────────┴─────────────┴─────────────┘
+        | Metrics                         |   output000 |   output001 |
+        |---------------------------------|-------------|-------------|
+        | payu_setup_duration_seconds     |        47.5 |        47.5 |
+        | payu_model_run_duration_seconds |      6666.0 |      6066.0 |
+        | payu_run_duration_seconds       |      7777.0 |      7077.0 |
+        | payu_archive_duration_seconds   |         8.0 |         6.0 |
+        | payu_total_duration_seconds     |      7835.2 |      7035.2 |
         """
         if not self.profiling_data:
             print("No profiling data available.")
