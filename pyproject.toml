@@ -25,6 +25,8 @@ dependencies = [
     "pytest-sugar",
     "netCDF4",
     "yamanifest",
+    "access-profiling >=0.3",
+    "tabulate",
 ]
 
 [project.optional-dependencies]

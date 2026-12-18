@@ -1,10 +1,14 @@
 import shutil
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import MagicMock, Mock, patch
 
 import pytest
+import xarray as xr
 import yaml
+from access.profiling import ProfilingLog
+from access.profiling.metrics import tmax
 from netCDF4 import Dataset
 
 from model_config_tests.exp_test_helper import (
@@ -13,7 +17,7 @@ from model_config_tests.exp_test_helper import (
     setup_exp,
 )
 from model_config_tests.models.accessom3 import AccessOm3
-from tests.common import RESOURCES_DIR
+from tests.common import PAYU_TIMINGS, PAYU_TIMINGS_2, RESOURCES_DIR
 
 LOG_DIR = RESOURCES_DIR / "experiment-logs"
 
@@ -504,3 +508,287 @@ def test_setup_exp_correct_config(
     assert not config["runlog"]
     assert not config["metadata"]["enable"]
     assert config["laboratory"] == str(exp.lab_path)
+
+
+def test_parse_logs(exp):
+    """This checks if parse_logs successfully turns the profilinglog into a dictionary and
+    leave those failed fiels as None"""
+    payu_dataset = xr.Dataset({"payu_setup_duration_time": 2.0})
+    model_dataset = xr.Dataset({"temperature": 25.0})
+
+    logs = {
+        "payu": Mock(spec=ProfilingLog),
+        "model": Mock(spec=ProfilingLog),
+        "invalid": Mock(spec=ProfilingLog),
+    }
+
+    logs["payu"].parse.return_value = payu_dataset
+    logs["model"].parse.return_value = model_dataset
+    logs["invalid"].parse.side_effect = ValueError("Invalid profiling log")
+
+    result = exp.parse_logs(logs)
+
+    assert result.keys() == {"payu", "model"}
+    xr.testing.assert_equal(result["payu"], payu_dataset)
+    xr.testing.assert_equal(result["model"], model_dataset)
+
+
+@pytest.mark.parametrize(
+    "config_name",
+    [
+        # Need to add OM2 for testing after access-profiling package is updated
+        "om3-100km",
+        "om3-100km-wav",
+        "esm1p5-prein",
+        "esm1p6-piCtrl",
+        "esm1p6-amip",
+    ],
+)
+def test_parse_run(isolated_config, write_payu_job_file, config_name):
+    """This test checks that parse_run parsed the payu timings from the job file correctly."""
+    # Get an isolated copy of a model configuration.
+    _, control_path = isolated_config(config_name)
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+    exp.output000.mkdir(parents=True, exist_ok=True)
+
+    # Create two Payu job JSON files, should read the second job file
+    modified_timings = PAYU_TIMINGS.copy()
+    modified_timings["payu_total_duration_seconds"] = 8000.0
+    write_payu_job_file(exp, 0, "10001.gadi-pbs.json", timings=modified_timings)
+    write_payu_job_file(exp, 0, "20002.gadi-pbs.json", timings=PAYU_TIMINGS)
+
+    # Parse the profiling logs.
+    payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)["payu"]
+    payu_tmax = payu_profiling_logs[tmax]
+
+    # Check that the model and Payu profiling logs are returned.
+    for key, item in PAYU_TIMINGS.items():
+        if (
+            key in payu_tmax["region"].values
+        ):  # The PayuProfilingLogs doesn't parse all the timings
+            assert payu_tmax.sel(region=key).data.magnitude == item
+
+
+@pytest.mark.parametrize("job_dir_exists", [True, False])
+def test_parse_run_no_payu_job_file(isolated_config, capsys, job_dir_exists):
+    """This test checks that parse_run returns {} when no job file is present."""
+    # Get an isolated copy of the access-esm1.6 configuration.
+    _, control_path = isolated_config("esm1p6-piCtrl")
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+    exp.output000.mkdir(parents=True, exist_ok=True)
+
+    job_dir = exp.archive_path / "payu_jobs" / str(0) / "run"
+    if job_dir_exists:
+        job_dir.mkdir(parents=True, exist_ok=True)
+
+    # Parse the profiling logs, should be {}
+    payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)
+    assert payu_profiling_logs == {}
+
+    # Check that the Payu profiling logs is {} and the message is printed
+    captured = capsys.readouterr().out
+    if job_dir_exists:
+        assert (
+            f"No payu job files found in {job_dir}. Cannot parse payu profiling logs."
+            in captured
+        )
+    else:
+        assert (
+            f"{job_dir} does not exist. Cannot parse payu profiling logs." in captured
+        )
+
+
+def test_parse_run_no_output_dir(isolated_config, capsys):
+    """This test checks that parse_run returns {} when no output directory is found."""
+    # Get an isolated copy of the access-esm1.6 configuration.
+    _, control_path = isolated_config("esm1p6-piCtrl")
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+
+    # Parse the profiling logs, should be {}
+    payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)
+    assert payu_profiling_logs == {}
+
+    # Check that the message is printed
+    captured = capsys.readouterr().out
+    assert (
+        f"Output directory {exp.output000} does not exist. Cannot parse payu profiling logs."
+        in captured
+    )
+
+
+@pytest.mark.parametrize(
+    "job_file_exists",
+    [True, False],
+)
+def test_parse_run_lark_error(
+    isolated_config, capsys, monkeypatch, write_payu_job_file, job_file_exists
+):
+    """This test checks that parse_run returns {} when the control cannot be read"""
+    # Get an isolated copy of the access-esm1.6 configuration.
+    _, control_path = isolated_config("esm1p6-piCtrl")
+    run_number = 3
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+    exp.output000.mkdir(parents=True, exist_ok=True)
+
+    if job_file_exists:
+        write_payu_job_file(
+            exp, run_number, "20002.gadi-pbs.json", timings=PAYU_TIMINGS
+        )
+
+    # Mock that exp.application.from_control raises an Exception to simulate a Lark parsing error
+    monkeypatch.setattr(
+        exp.application,
+        "from_control",
+        Mock(side_effect=Exception("Lark parsing error")),
+    )
+    # Parse the profiling logs
+    payu_profiling_logs = exp.parse_run(exp.output000, run_number)
+
+    # The profiling logs should still have "payu" timings if job file exists.
+    if job_file_exists:
+        assert isinstance(payu_profiling_logs["payu"], xr.Dataset)
+    else:
+        # when there is no job file, the profiling logs should be {}.
+        assert payu_profiling_logs == {}
+
+    # Check that the message is printed
+    captured = capsys.readouterr().out
+    assert "Unable to build application config from control path" in captured
+
+
+@pytest.mark.parametrize(
+    "config_name",
+    [
+        # Need to add OM2 for testing after access-profiling package is updated
+        "om3-100km",
+        "om3-100km-wav",
+        "esm1p5-prein",
+        "esm1p6-piCtrl",
+        "esm1p6-amip",
+    ],
+)
+def test_save_profiling_data(isolated_config, write_payu_job_file, config_name):
+    """This test checks that save_profiling_data saves the timing logs to the profiling_data attribute of the ExpTestHelper class."""
+    # Get an isolated copy of a model configuration.
+    _, control_path = isolated_config(config_name)
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+    exp.output000.mkdir(parents=True, exist_ok=True)
+
+    # Create two Payu job JSON files.
+    modified_timings = PAYU_TIMINGS.copy()
+    modified_timings["payu_total_duration_seconds"] = 8000.0
+    write_payu_job_file(exp, 0, "10001.gadi-pbs.json", timings=modified_timings)
+    write_payu_job_file(exp, 0, "20002.gadi-pbs.json", timings=PAYU_TIMINGS)
+
+    exp.save_profiling_data(run_number=0)
+    payu_profiling_log = exp.profiling_data["output000"]
+
+    for key, item in PAYU_TIMINGS.items():
+        if (
+            key in payu_profiling_log.keys()
+        ):  # The PayuProfilingLogs doesn't parse all the timings
+            assert payu_profiling_log[key].magnitude == item
+
+
+def test_print_profiling_data_empty(capsys):
+    """Check that a message is printed when no profiling data is available."""
+    exp = SimpleNamespace(profiling_data={})
+
+    ExpTestHelper.print_profiling_data(exp)
+
+    captured = capsys.readouterr().out
+    assert captured == "No profiling data available.\n"
+
+
+@pytest.mark.parametrize(
+    "config_name",
+    [
+        # Need to add OM2 for testing after access-profiling package is updated
+        "om3-100km",
+        "om3-100km-wav",
+        "esm1p5-prein",
+        "esm1p6-piCtrl",
+        "esm1p6-amip",
+    ],
+)
+def test_print_profiling_data(
+    isolated_config, write_payu_job_file, capsys, config_name
+):
+    """Check that profiling timings are printed as a table. Test with one and two runs."""
+    # Get an isolated copy of a model configuration.
+    _, control_path = isolated_config(config_name)
+
+    exp = ExpTestHelper(
+        control_path=control_path,
+        lab_path=control_path.parent / "lab",
+    )
+    exp.lab_path.mkdir(parents=True, exist_ok=True)
+
+    # Prepare output000 log files
+    exp.output000.mkdir(parents=True, exist_ok=True)
+    write_payu_job_file(exp, 0, "10001.gadi-pbs.json", timings=PAYU_TIMINGS)
+    exp.save_profiling_data(run_number=0)
+
+    exp.print_profiling_data()
+    captured = capsys.readouterr()
+
+    expected_output = """| Metrics                         |   output000 |
+|---------------------------------|-------------|
+| payu_setup_duration_seconds     |        47.5 |
+| payu_model_run_duration_seconds |      6666.0 |
+| payu_run_duration_seconds       |      7777.0 |
+| payu_archive_duration_seconds   |         8.0 |
+| payu_total_duration_seconds     |      7835.2 |
+"""
+    assert captured.out == expected_output
+
+    # A markdown table is also saved under the experiment location
+    summary = (exp.archive_path / "profiling" / f"{exp.exp_name}.md").read_text()
+    assert expected_output.strip() in summary.strip()
+
+    # Prepare output001 log files
+    exp.output001.mkdir(parents=True, exist_ok=True)
+    write_payu_job_file(exp, 1, "20002.gadi-pbs.json", timings=PAYU_TIMINGS_2)
+    exp.save_profiling_data(run_number=1)
+
+    exp.print_profiling_data()
+    captured = capsys.readouterr()
+
+    expected_output = """| Metrics                         |   output000 |   output001 |
+|---------------------------------|-------------|-------------|
+| payu_setup_duration_seconds     |        47.5 |        47.5 |
+| payu_model_run_duration_seconds |      6666.0 |      6066.0 |
+| payu_run_duration_seconds       |      7777.0 |      7077.0 |
+| payu_archive_duration_seconds   |         8.0 |         6.0 |
+| payu_total_duration_seconds     |      7835.2 |      7035.2 |
+"""
+    assert captured.out == expected_output
+
+    # A markdown table is also saved under the experiment location
+    summary = (exp.archive_path / "profiling" / f"{exp.exp_name}.md").read_text()
+    assert expected_output.strip() in summary.strip()

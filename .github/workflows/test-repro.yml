@@ -271,6 +271,33 @@ jobs:
             sudo apt-get install rsync -y
           fi
 
+      - name: Append Profiling Tables to Job Summary
+        # ExpTestHelper.print_profiling_data() writes one table per experiment to
+        # <output-path>/lab/archive/<exp_name>/profiling/<exp_name>.md on the remote.
+        # Experiment names depend on the test markers, so glob for all of them.
+        env:
+          PROFILING_LOCAL_LOCATION: ${{ runner.temp }}/profiling
+        run: |
+          mkdir -p "$PROFILING_LOCAL_LOCATION"
+
+          # Missing tables shouldn't fail the job
+          if ! rsync --verbose -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
+            '${{ secrets.SSH_USER }}@${{ secrets.SSH_HOST_DATA }}:${{ env.EXPERIMENT_LOCATION }}/lab/archive/*/profiling/*.md' \
+            "$PROFILING_LOCAL_LOCATION/"; then
+            echo "::warning::No profiling tables found under ${{ env.EXPERIMENT_LOCATION }}/lab/archive"
+            exit 0
+          fi
+
+          {
+            echo "## Profiling"
+            for table in "$PROFILING_LOCAL_LOCATION"/*.md; do
+              echo "### $(basename "$table" .md)"
+              echo
+              cat "$table"
+              echo
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Copy Back Checksums and Test Report
         run: |
           rsync --recursive --verbose -e 'ssh -i ${{ steps.ssh.outputs.private-key-path }}' \
