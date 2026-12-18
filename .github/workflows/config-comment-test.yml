@@ -162,7 +162,7 @@ jobs:
       - prepare-command
       - ci-config
     if: needs.prepare-command.outputs.test-type == 'repro'
-    uses: access-nri/model-config-tests/.github/workflows/test-repro.yml@226-profiling-package
+    uses: access-nri/model-config-tests/.github/workflows/test-repro.yml@main
     with:
       config-hash: ${{ needs.prepare-command.outputs.config-hash }}
       config-ref: ${{ needs.prepare-command.outputs.config-ref }}

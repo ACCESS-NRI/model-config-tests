@@ -631,10 +631,17 @@ def test_parse_run_no_output_dir(isolated_config, capsys):
     )
 
 
-def test_parse_run_lark_error(isolated_config, capsys, monkeypatch):
+@pytest.mark.parametrize(
+    "job_file_exists",
+    [True, False],
+)
+def test_parse_run_lark_error(
+    isolated_config, capsys, monkeypatch, write_payu_job_file, job_file_exists
+):
     """This test checks that parse_run returns {} when the control cannot be read"""
     # Get an isolated copy of the access-esm1.6 configuration.
     _, control_path = isolated_config("esm1p6-piCtrl")
+    run_number = 3
 
     exp = ExpTestHelper(
         control_path=control_path,
@@ -643,14 +650,26 @@ def test_parse_run_lark_error(isolated_config, capsys, monkeypatch):
     exp.lab_path.mkdir(parents=True, exist_ok=True)
     exp.output000.mkdir(parents=True, exist_ok=True)
 
-    # Parse the profiling logs, should be {}
+    if job_file_exists:
+        write_payu_job_file(
+            exp, run_number, "20002.gadi-pbs.json", timings=PAYU_TIMINGS
+        )
+
+    # Mock that exp.application.from_control raises an Exception to simulate a Lark parsing error
     monkeypatch.setattr(
         exp.application,
         "from_control",
         Mock(side_effect=Exception("Lark parsing error")),
     )
-    payu_profiling_logs = exp.parse_run(exp.output000, run_number=0)
-    assert payu_profiling_logs == {}
+    # Parse the profiling logs
+    payu_profiling_logs = exp.parse_run(exp.output000, run_number)
+
+    # The profiling logs should still have "payu" timings if job file exists.
+    if job_file_exists:
+        assert isinstance(payu_profiling_logs["payu"], xr.Dataset)
+    else:
+        # when there is no job file, the profiling logs should be {}.
+        assert payu_profiling_logs == {}
 
     # Check that the message is printed
     captured = capsys.readouterr().out
