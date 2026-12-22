@@ -1,3 +1,4 @@
+import re
 import shlex
 import subprocess
 
@@ -63,3 +64,29 @@ def test_test_access_om3_config_modified_module_version(isolated_config):
     assert result.returncode == 1
     error_msg = "Expected exe path in exe manifest to match an install path in released spack.location"
     assert error_msg in result.stdout
+
+
+def test_test_access_om3_config_mom_input_mismatch(isolated_config):
+    """Test changing a parameter in MOM_input without updating
+    docs/MOM_parameter_doc.short will cause the test to fail"""
+    branch_name, config_dir = isolated_config("om3-100km")
+
+    mom_input = config_dir / "MOM_input"
+    text = mom_input.read_text()
+    modified = re.sub(r"^DT = \S+", "DT = 1.0", text, count=1, flags=re.MULTILINE)
+    assert modified != text
+    mom_input.write_text(modified)
+
+    test_cmd = (
+        "model-config-tests -s "
+        "-k test_access_om3_mom_input_matches_parameter_doc "
+        f"--control-path {config_dir} "
+        # Use target branch as can't mock get_git_branch function in utils
+        f"--target-branch {branch_name}"
+    )
+
+    result = subprocess.run(shlex.split(test_cmd), capture_output=True, text=True)
+
+    # Expect test to have failed
+    assert result.returncode == 1
+    assert "MOM_input doesn't match MOM_parameter_doc.short" in result.stdout

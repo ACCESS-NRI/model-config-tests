@@ -66,3 +66,26 @@ class TestAccessOM3:
         )
         # Check diff is empty, otherwise print the message
         assert not diff, f"{path} whitespace doesn't match:\n{diff}"
+
+    def test_access_om3_mom_input_matches_parameter_doc(self, control_path):
+        """MOM_input, from the model-written header onwards, should be a copy
+        of docs/MOM_parameter_doc.short"""
+        mom_input = control_path / "MOM_input"
+        doc = control_path / "docs" / "MOM_parameter_doc.short"
+        if not (mom_input.exists() and doc.exists()):
+            pytest.skip(f"No {mom_input} or {doc}")
+
+        header = "! This file was written by the model"
+        _, found, body = mom_input.read_text().partition(header)
+        assert found, f"'{header}' header not found in {mom_input}"
+
+        diff = "\n".join(
+            difflib.unified_diff(
+                (found + body).rstrip().splitlines(),
+                doc.read_text().rstrip().splitlines(),
+                fromfile="MOM_input",
+                tofile="docs/MOM_parameter_doc.short",
+                lineterm="",
+            )
+        )
+        assert not diff, f"MOM_input doesn't match MOM_parameter_doc.short:\n{diff}"
